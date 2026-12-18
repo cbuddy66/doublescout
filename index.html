@@ -96,7 +96,6 @@
     // Pad uit main scout.cpp: path + "/Settings/24H/<i>/Temp|SpreadAvg", i = uur*5 + minuut/12
     const DB = "https://controller-cfc4c-default-rtdb.europe-west1.firebasedatabase.app";
     const URL24H = DB + "/DoubleScout/Settings/24H.json";
-    const URL_CURRENT = DB + "/DoubleScout/Current";
     const URL_TEMPSET = DB + "/DoubleScout/Settings/TempSet.json";
     const REFRESH_MS = 6 * 60 * 1000;
 
@@ -105,7 +104,13 @@
       return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
     });
 
-    // Verticale lijn op het huidige tijdstip (index = uur*5 + minuut/12, zoals in de firmware)
+    // Index van het huidige tijdslot: uur*5 + minuut/12 (zoals in de firmware)
+    function indexNow() {
+      const d = new Date();
+      return Math.min(119, Math.floor(d.getHours() * 5 + d.getMinutes() / 12));
+    }
+
+    // Verticale lijn op het huidige tijdstip
     Chart.register({
       id: "nowLine",
       afterDatasetsDraw(chart) {
@@ -170,6 +175,15 @@
       });
     }
 
+    // Waarde op het huidige tijdslot; valt terug op het dichtstbijzijnde
+    // eerdere geldige slot als het huidige slot nog leeg is.
+    function valueAt(arr, idx) {
+      for (let i = idx; i >= 0; i--) {
+        if (typeof arr[i] === "number" && Number.isFinite(arr[i])) return arr[i];
+      }
+      return null;
+    }
+
     function formatValue(value, unit, decimals = 1) {
       return typeof value === "number" && Number.isFinite(value)
         ? value.toLocaleString("nl-NL", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + (unit ? " " + unit : "")
@@ -185,33 +199,36 @@
     async function load() {
       const status = document.getElementById("status");
       try {
-        const [data, temp, tempSet, spreadAvg, spread, storeMax, storeMin, scoutCoolFactor, scoutHeatFactor] = await Promise.all([
+        const [data, tempSet] = await Promise.all([
           fetchJson(URL24H),
-          fetchJson(URL_CURRENT + "/Temp.json"),
-          fetchJson(URL_TEMPSET),
-          fetchJson(URL_CURRENT + "/SpreadAvg.json"),
-          fetchJson(URL_CURRENT + "/Spread.json"),
-          fetchJson(URL_CURRENT + "/StoreMaxCounter.json"),
-          fetchJson(URL_CURRENT + "/StoreMinCounter.json"),
-          fetchJson(URL_CURRENT + "/scoutCoolFactor.json"),
-          fetchJson(URL_CURRENT + "/scoutHeatFactor.json")
+          fetchJson(URL_TEMPSET)
         ]);
         const history = data || {};
+        const idx = indexNow();
 
-        counterChart.data.datasets[0].data = series(history, "StoreMaxCounter", v => Number.isFinite(v));
-        counterChart.data.datasets[1].data = series(history, "StoreMinCounter", v => Number.isFinite(v));
-        spreadLineChart.data.datasets[0].data = series(history, "Spread", v => Number.isFinite(v));
-        tempChart.data.datasets[0].data = series(history, "Temp", v => v > 0 && v < 100);
-        spreadChart.data.datasets[0].data = series(history, "SpreadAvg", v => v > 0);
-        factorChart.data.datasets[0].data = series(history, "scoutCoolFactor", () => true);
-        factorChart.data.datasets[1].data = series(history, "scoutHeatFactor", () => true);
+        const tempSeries = series(history, "Temp", v => v > 0 && v < 100);
+        const spreadAvgSeries = series(history, "SpreadAvg", v => v > 0);
+        const spreadSeries = series(history, "Spread", v => Number.isFinite(v));
+        const coolSeries = series(history, "scoutCoolFactor", () => true);
+        const heatSeries = series(history, "scoutHeatFactor", () => true);
+        const maxSeries = series(history, "StoreMaxCounter", v => Number.isFinite(v));
+        const minSeries = series(history, "StoreMinCounter", v => Number.isFinite(v));
+
+        tempChart.data.datasets[0].data = tempSeries;
+        spreadChart.data.datasets[0].data = spreadAvgSeries;
+        spreadLineChart.data.datasets[0].data = spreadSeries;
+        factorChart.data.datasets[0].data = coolSeries;
+        factorChart.data.datasets[1].data = heatSeries;
+        counterChart.data.datasets[0].data = maxSeries;
+        counterChart.data.datasets[1].data = minSeries;
         tempChart.update(); spreadChart.update(); spreadLineChart.update();
         factorChart.update(); counterChart.update();
 
-        // Actuele waarden uit /DoubleScout/Current
-        document.getElementById("currentStoreMaxCounter").textContent = formatValue(storeMax, "", 0);
-        document.getElementById("currentStoreMinCounter").textContent = formatValue(storeMin, "", 0);
-        document.getElementById("currentSpread").textContent = formatValue(spread, "°C", 2);
+        // Actuele waarden: waarde op het huidige tijdslot in de 24-uurs reeks
+        const temp = valueAt(tempSeries, idx);
+        document.getElementById("currentStoreMaxCounter").textContent = formatValue(valueAt(maxSeries, idx), "", 0);
+        document.getElementById("currentStoreMinCounter").textContent = formatValue(valueAt(minSeries, idx), "", 0);
+        document.getElementById("currentSpread").textContent = formatValue(valueAt(spreadSeries, idx), "", 2);
         document.getElementById("currentTemp").textContent = formatValue(temp, "°C");
         document.getElementById("currentTempSet").textContent = formatValue(tempSet, "°C");
         document.getElementById("currentTempDiff").textContent =
@@ -219,9 +236,9 @@
           typeof tempSet === "number" && Number.isFinite(tempSet)
             ? formatValue(temp - tempSet, "°C", Math.abs(temp - tempSet) < 0.2 ? 2 : 1)
             : "—";
-        document.getElementById("currentSpreadAvg").textContent = formatValue(spreadAvg, "°C", 3);
-        document.getElementById("currentScoutCoolFactor").textContent = formatValue(scoutCoolFactor, "");
-        document.getElementById("currentScoutHeatFactor").textContent = formatValue(scoutHeatFactor, "");
+        document.getElementById("currentSpreadAvg").textContent = formatValue(valueAt(spreadAvgSeries, idx), "°C", 3);
+        document.getElementById("currentScoutCoolFactor").textContent = formatValue(valueAt(coolSeries, idx), "");
+        document.getElementById("currentScoutHeatFactor").textContent = formatValue(valueAt(heatSeries, idx), "");
         status.className = "";
         status.textContent = "Bijgewerkt: " + new Date().toLocaleTimeString("nl-NL");
       } catch (e) {
