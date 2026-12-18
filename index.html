@@ -148,7 +148,9 @@
       pointRadius: 1, borderWidth: 2, tension: 0.2, spanGaps: true
     });
 
-    // Staafdiagram voor de store-counters (twee datasets in één grafiek)
+    // Staafdiagram voor de store-counters: twee staaven naast elkaar per tijdslot
+    // (niet gestapeld). Datasetvolgorde bepaalt de kleur: 0 = StoreMaxCounter (rood),
+    // 1 = StoreMinCounter (blauw) — consistent met de legenda.
     const counterChart = new Chart(document.getElementById("counterChart"), {
       type: "bar",
       data: {
@@ -170,8 +172,8 @@
         responsive: true, maintainAspectRatio: false,
         interaction: { mode: "index", intersect: false },
         scales: {
-          x: { stacked: true, ticks: { maxTicksLimit: 12 } },
-          y: { stacked: true, title: { display: true, text: "Aantal" }, beginAtZero: true }
+          x: { ticks: { maxTicksLimit: 12 } },
+          y: { beginAtZero: true, title: { display: true, text: "Aantal" } }
         }
       }
     });
