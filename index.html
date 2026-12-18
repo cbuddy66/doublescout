@@ -78,6 +78,13 @@
       <span>scoutHeatFactor: <span id="currentScoutHeatFactor">—</span></span>
     </div>
   </div>
+  <div class="card">
+    <div class="box"><canvas id="counterChart"></canvas></div>
+    <div class="current-values">
+      <span>StoreMaxCounter: <span id="currentStoreMaxCounter">—</span></span>
+      <span>StoreMinCounter: <span id="currentStoreMinCounter">—</span></span>
+    </div>
+  </div>
 
   <script>
     // Pad uit main scout.cpp: path + "/Settings/24H/<i>/Temp|SpreadAvg", i = uur*5 + minuut/12
@@ -141,12 +148,47 @@
       pointRadius: 1, borderWidth: 2, tension: 0.2, spanGaps: true
     });
 
+    // Staafdiagram voor de store-counters (twee datasets in één grafiek)
+    const counterChart = new Chart(document.getElementById("counterChart"), {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "StoreMaxCounter", data: [],
+            backgroundColor: "#c62828", borderColor: "#c62828",
+            borderWidth: 1
+          },
+          {
+            label: "StoreMinCounter", data: [],
+            backgroundColor: "#1565c0", borderColor: "#1565c0",
+            borderWidth: 1
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { stacked: true, ticks: { maxTicksLimit: 12 } },
+          y: { stacked: true, title: { display: true, text: "Aantal" }, beginAtZero: true }
+        }
+      }
+    });
+
     // Waarden <= 0 (en temp >= 100) zijn lege/ongeldige slots
     function series(data, key, valid) {
       return labels.map((_, i) => {
         const v = data[i] && data[i][key];
         return typeof v === "number" && valid(v) ? v : null;
       });
+    }
+
+    function lastValue(arr) {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (typeof arr[i] === "number") return arr[i];
+      }
+      return null;
     }
 
     function formatValue(value, unit, decimals = 1) {
@@ -174,11 +216,19 @@
         ]);
         const history = data || {};
 
+        const maxSeries = series(history, "StoreMaxCounter", v => Number.isFinite(v));
+        const minSeries = series(history, "StoreMinCounter", v => Number.isFinite(v));
+        counterChart.data.datasets[0].data = maxSeries;
+        counterChart.data.datasets[1].data = minSeries;
         tempChart.data.datasets[0].data = series(history, "Temp", v => v > 0 && v < 100);
         spreadChart.data.datasets[0].data = series(history, "SpreadAvg", v => v > 0);
         factorChart.data.datasets[0].data = series(history, "scoutCoolFactor", () => true);
         factorChart.data.datasets[1].data = series(history, "scoutHeatFactor", () => true);
-        tempChart.update(); spreadChart.update(); factorChart.update();
+        tempChart.update(); spreadChart.update(); factorChart.update(); counterChart.update();
+
+        // Actuele counterwaarden: laatste geldige slot uit de 24-uurs reeks
+        document.getElementById("currentStoreMaxCounter").textContent = formatValue(lastValue(maxSeries), "", 0);
+        document.getElementById("currentStoreMinCounter").textContent = formatValue(lastValue(minSeries), "", 0);
         document.getElementById("currentTemp").textContent = formatValue(temp, "°C");
         document.getElementById("currentTempSet").textContent = formatValue(tempSet, "°C");
         document.getElementById("currentTempDiff").textContent =
