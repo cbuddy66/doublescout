@@ -170,13 +170,6 @@
       });
     }
 
-    function lastValue(arr) {
-      for (let i = arr.length - 1; i >= 0; i--) {
-        if (typeof arr[i] === "number") return arr[i];
-      }
-      return null;
-    }
-
     function formatValue(value, unit, decimals = 1) {
       return typeof value === "number" && Number.isFinite(value)
         ? value.toLocaleString("nl-NL", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + (unit ? " " + unit : "")
@@ -192,22 +185,22 @@
     async function load() {
       const status = document.getElementById("status");
       try {
-        const [data, temp, tempSet, spreadAvg, scoutCoolFactor, scoutHeatFactor] = await Promise.all([
+        const [data, temp, tempSet, spreadAvg, spread, storeMax, storeMin, scoutCoolFactor, scoutHeatFactor] = await Promise.all([
           fetchJson(URL24H),
           fetchJson(URL_CURRENT + "/Temp.json"),
           fetchJson(URL_TEMPSET),
           fetchJson(URL_CURRENT + "/SpreadAvg.json"),
+          fetchJson(URL_CURRENT + "/Spread.json"),
+          fetchJson(URL_CURRENT + "/StoreMaxCounter.json"),
+          fetchJson(URL_CURRENT + "/StoreMinCounter.json"),
           fetchJson(URL_CURRENT + "/scoutCoolFactor.json"),
           fetchJson(URL_CURRENT + "/scoutHeatFactor.json")
         ]);
         const history = data || {};
 
-        const maxSeries = series(history, "StoreMaxCounter", v => Number.isFinite(v));
-        const minSeries = series(history, "StoreMinCounter", v => Number.isFinite(v));
-        const spreadSeries = series(history, "Spread", v => Number.isFinite(v));
-        counterChart.data.datasets[0].data = maxSeries;
-        counterChart.data.datasets[1].data = minSeries;
-        spreadLineChart.data.datasets[0].data = spreadSeries;
+        counterChart.data.datasets[0].data = series(history, "StoreMaxCounter", v => Number.isFinite(v));
+        counterChart.data.datasets[1].data = series(history, "StoreMinCounter", v => Number.isFinite(v));
+        spreadLineChart.data.datasets[0].data = series(history, "Spread", v => Number.isFinite(v));
         tempChart.data.datasets[0].data = series(history, "Temp", v => v > 0 && v < 100);
         spreadChart.data.datasets[0].data = series(history, "SpreadAvg", v => v > 0);
         factorChart.data.datasets[0].data = series(history, "scoutCoolFactor", () => true);
@@ -215,10 +208,10 @@
         tempChart.update(); spreadChart.update(); spreadLineChart.update();
         factorChart.update(); counterChart.update();
 
-        // Actuele counterwaarden: laatste geldige slot uit de 24-uurs reeks
-        document.getElementById("currentStoreMaxCounter").textContent = formatValue(lastValue(maxSeries), "", 0);
-        document.getElementById("currentStoreMinCounter").textContent = formatValue(lastValue(minSeries), "", 0);
-        document.getElementById("currentSpread").textContent = formatValue(lastValue(spreadSeries), "", 2);
+        // Actuele waarden uit /DoubleScout/Current
+        document.getElementById("currentStoreMaxCounter").textContent = formatValue(storeMax, "", 0);
+        document.getElementById("currentStoreMinCounter").textContent = formatValue(storeMin, "", 0);
+        document.getElementById("currentSpread").textContent = formatValue(spread, "°C", 2);
         document.getElementById("currentTemp").textContent = formatValue(temp, "°C");
         document.getElementById("currentTempSet").textContent = formatValue(tempSet, "°C");
         document.getElementById("currentTempDiff").textContent =
