@@ -72,6 +72,12 @@
     </div>
   </div>
   <div class="card">
+    <div class="box"><canvas id="spreadLineChart"></canvas></div>
+    <div class="current-values">
+      <span>Spread: <span id="currentSpread">—</span></span>
+    </div>
+  </div>
+  <div class="card">
     <div class="box"><canvas id="factorChart"></canvas></div>
     <div class="current-values">
       <span>scoutCoolFactor: <span id="currentScoutCoolFactor">—</span></span>
@@ -141,6 +147,7 @@
     }
     const tempChart = makeChart("tempChart", "Temperatuur", "#d84315", "°C");
     const spreadChart = makeChart("spreadChart", "SpreadAvg", "#1565c0", "SpreadAvg");
+    const spreadLineChart = makeChart("spreadLineChart", "Spread", "#6a1b9a", "Spread");
 
     const factorChart = makeChart("factorChart", "scoutCoolFactor", "#00897b", "Factor");
     factorChart.data.datasets.push({
@@ -148,34 +155,11 @@
       pointRadius: 1, borderWidth: 2, tension: 0.2, spanGaps: true
     });
 
-    // Staafdiagram voor de store-counters: twee staaven naast elkaar per tijdslot
-    // (niet gestapeld). Datasetvolgorde bepaalt de kleur: 0 = StoreMaxCounter (rood),
-    // 1 = StoreMinCounter (blauw) — consistent met de legenda.
-    const counterChart = new Chart(document.getElementById("counterChart"), {
-      type: "bar",
-      data: {
-        labels,
-        datasets: [
-          {
-            label: "StoreMaxCounter", data: [],
-            backgroundColor: "#c62828", borderColor: "#c62828",
-            borderWidth: 1
-          },
-          {
-            label: "StoreMinCounter", data: [],
-            backgroundColor: "#1565c0", borderColor: "#1565c0",
-            borderWidth: 1
-          }
-        ]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        interaction: { mode: "index", intersect: false },
-        scales: {
-          x: { ticks: { maxTicksLimit: 12 } },
-          y: { beginAtZero: true, title: { display: true, text: "Aantal" } }
-        }
-      }
+    // Counters als twee lijnen (rood = StoreMaxCounter, blauw = StoreMinCounter)
+    const counterChart = makeChart("counterChart", "StoreMaxCounter", "#c62828", "Aantal");
+    counterChart.data.datasets.push({
+      label: "StoreMinCounter", data: [], borderColor: "#1565c0", backgroundColor: "#1565c0",
+      pointRadius: 1, borderWidth: 2, tension: 0.2, spanGaps: true
     });
 
     // Waarden <= 0 (en temp >= 100) zijn lege/ongeldige slots
@@ -220,17 +204,21 @@
 
         const maxSeries = series(history, "StoreMaxCounter", v => Number.isFinite(v));
         const minSeries = series(history, "StoreMinCounter", v => Number.isFinite(v));
+        const spreadSeries = series(history, "Spread", v => Number.isFinite(v));
         counterChart.data.datasets[0].data = maxSeries;
         counterChart.data.datasets[1].data = minSeries;
+        spreadLineChart.data.datasets[0].data = spreadSeries;
         tempChart.data.datasets[0].data = series(history, "Temp", v => v > 0 && v < 100);
         spreadChart.data.datasets[0].data = series(history, "SpreadAvg", v => v > 0);
         factorChart.data.datasets[0].data = series(history, "scoutCoolFactor", () => true);
         factorChart.data.datasets[1].data = series(history, "scoutHeatFactor", () => true);
-        tempChart.update(); spreadChart.update(); factorChart.update(); counterChart.update();
+        tempChart.update(); spreadChart.update(); spreadLineChart.update();
+        factorChart.update(); counterChart.update();
 
         // Actuele counterwaarden: laatste geldige slot uit de 24-uurs reeks
         document.getElementById("currentStoreMaxCounter").textContent = formatValue(lastValue(maxSeries), "", 0);
         document.getElementById("currentStoreMinCounter").textContent = formatValue(lastValue(minSeries), "", 0);
+        document.getElementById("currentSpread").textContent = formatValue(lastValue(spreadSeries), "", 2);
         document.getElementById("currentTemp").textContent = formatValue(temp, "°C");
         document.getElementById("currentTempSet").textContent = formatValue(tempSet, "°C");
         document.getElementById("currentTempDiff").textContent =
